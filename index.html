@@ -693,7 +693,6 @@ function entryHTML(d, open){
   const fid = 'f-' + d.id, main = d.redaccion || d.respuesta_folio, w = words(main);
   const nd = (d.definiciones || []).length;
   const more = [
-    d.lo_que_dijo_el_profe ? `<div class="blk prof"><h5>Lo que dijo el profe</h5><p>${esc(d.lo_que_dijo_el_profe)}</p></div>` : '',
     (d.para_el_examen || []).length ? `<div class="blk"><h5>Ideas clave en puntos</h5><ul class="checks">${d.para_el_examen.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '',
     d.redaccion && d.respuesta_folio ? `<div class="blk"><h5>Esquema para el folio</h5>${paras(d.respuesta_folio)}</div>` : '',
     nd ? `<div class="blk"><h5>Definiciones</h5><dl class="defs">${d.definiciones.map(x => `<div><dt>${esc(x.termino)}</dt><dd>${esc(x.definicion)}</dd></div>`).join('')}</dl></div>` : '',
@@ -709,11 +708,12 @@ function entryHTML(d, open){
       <div class="colA">
         ${d.pregunta_probable ? `<p class="q"><span class="eyebrow">Pregunta que puede caer</span>${esc(d.pregunta_probable)}</p>` : ''}
         ${main ? `<div class="answ" id="${esc(fid)}"${open ? '' : ' hidden'}><div class="folio"><span class="wc">${d.redaccion ? 'Lo que hay que escribir' : 'Respuesta'} · ${w} palabras</span>${paras(main)}</div></div>` : ''}
-        ${d.aporte_companera || d.enfasis ? `<div class="blk comp"><h5>En los apuntes de la compañera</h5>${d.enfasis ? `<p class="small muted">Cómo lo marca: ${esc(d.enfasis)}</p>` : ''}${d.aporte_companera ? `<p>${esc(d.aporte_companera)}</p>` : ''}</div>` : ''}
         <div class="qact">${main ? `<button class="btn" type="button" data-toggle="${esc(fid)}" aria-expanded="${open}">${open ? 'Ocultar respuesta' : 'Ver respuesta para el folio'}</button>` : ''}${stateHTML(d.id)}</div>
+        ${d.lo_que_dijo_el_profe ? `<div class="blk prof"><h5>Lo que dicen los apuntes y el profe</h5><p>${esc(d.lo_que_dijo_el_profe)}</p></div>` : ''}
+        ${d.aporte_companera || d.enfasis ? `<div class="blk comp"><h5>En los apuntes de la compañera</h5>${d.enfasis ? `<p class="small muted">Cómo lo marca: ${esc(d.enfasis)}</p>` : ''}${d.aporte_companera ? `<p>${esc(d.aporte_companera)}</p>` : ''}</div>` : ''}
       </div>
     </div>
-    ${more.length ? `<details class="more"><summary>Más detalles: lo que dijo el profe, las ideas en puntos${nd ? ', definiciones' : ''} y qué pone la diapositiva</summary><div class="more-b">${more.join('')}</div></details>` : ''}
+    ${more.length ? `<details class="more"><summary>Más detalles: las ideas en puntos${nd ? ', definiciones' : ''} y qué pone la diapositiva</summary><div class="more-b">${more.join('')}</div></details>` : ''}
   </article>`;
 }
 function mediaHTML(m, open){
