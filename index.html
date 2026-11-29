@@ -145,6 +145,8 @@ footer{padding:18px clamp(16px,3vw,64px) 40px;color:var(--text-3);font-size:13px
 .pq .cita{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--border-2);background:var(--sunken);border-radius:0 6px 6px 0}
 .pq .cita b{display:block;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 .pqlist{display:flex;flex-direction:column;gap:12px}
+.pqseg{margin:10px 0 14px}
+.pqseg button{font-size:14px;padding:7px 14px}
 .tag.hot{color:var(--text);border-color:color-mix(in srgb,var(--warn) 45%,var(--border));background:var(--warn-soft);white-space:normal}
 .blk.comp{border-left:3px solid var(--warn);padding-left:10px}
 .entry.oblig,.media.oblig{border:2px solid var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 14%,transparent),var(--shadow)}
@@ -892,7 +894,14 @@ function renderTema(m, k){
   } else if (v.tab === 'preg'){
     const byId = {}; ents.concat(meds).forEach(x => byId[x.id] = x);
     const DOC = {pdf:'Compañero · PDF', word:'Quintanilla · Word', companera:'Compañera'};
-    body = pqs.length ? `<p class="muted small">Preguntas que aparecen en vuestros apuntes para este tema. Recuerda que el profe puede preguntar cualquier diapositiva, vídeo o artículo.</p><div class="pqlist">${pqs.map(q => { const it = byId[q.id_dashboard], ans = it && (it.redaccion || it.respuesta_folio); const docs = (q.fuentes || []).map(f => f.doc);
+    const kindOf = q => { const it = byId[q.id_dashboard]; if (it && ents.includes(it)) return 'diapos'; const tp = it ? it.tipo : q.tipo; return tp === 'video' ? 'video' : (tp === 'articulo' || tp === 'web') ? 'articulo' : 'diapos'; };
+    const PK = [['diapos', 'Diapositivas'], ['video', 'Vídeos'], ['articulo', 'Artículos']];
+    if (!v.pk) v.pk = 'diapos';
+    const pvis = pqs.filter(q => kindOf(q) === v.pk);
+    body = pqs.length ? `<p class="muted small">Preguntas que aparecen en vuestros apuntes para este tema. Recuerda que el profe puede preguntar cualquier diapositiva, vídeo o artículo.</p>
+    <div class="seg pqseg" role="tablist" aria-label="Tipo de pregunta">${PK.map(([x, n]) => `<button type="button" role="tab" data-pk="${x}" aria-pressed="${v.pk === x}">${n} <span class="mono muted">${pqs.filter(q => kindOf(q) === x).length}</span></button>`).join('')}</div>
+    ${pvis.length ? '' : `<div class="empty">Los apuntes no marcan preguntas de ${({diapos:'diapositivas', video:'vídeos', articulo:'artículos'})[v.pk]} en este tema.</div>`}
+    <div class="pqlist">${pvis.map(q => { const it = byId[q.id_dashboard], ans = it && (it.redaccion || it.respuesta_folio); const docs = (q.fuentes || []).map(f => f.doc);
       return `<article class="pq"><div class="pqk"><span class="tag">${esc(TP[q.tipo] || MT[q.tipo] || q.tipo || 'Pregunta')}</span><span class="srcs"><span>Sale en</span>${['pdf','word','companera'].map(k => `<span class="src ${docs.includes(k) ? 'on' : 'off'}">${docs.includes(k) ? '✓' : '✗'} ${({pdf:'PDF', word:'Word', companera:'Compañera'})[k]}</span>`).join('')}</span></div>
       <h4>${esc(q.pregunta)}</h4>
       ${it ? `<div><button type="button" class="linkbtn" data-goto="${esc(it.id)}">Ir a ${it.real ? 'la diapositiva ' + esc(it.real) : esc((MT[it.tipo] || 'la ficha').toLowerCase()) + ': ' + esc(it.titulo.length > 60 ? it.titulo.slice(0, 58) + '…' : it.titulo)} →</button></div>` : ''}
@@ -930,6 +939,7 @@ function renderTema(m, k){
       <aside class="toc" aria-label="Índice">${toc ? `<span class="eyebrow">En esta página</span>${toc}` : ''}</aside>
     </div>`;
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { v.tab = b.dataset.tab; renderTema(m, k); });
+  m.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { v.pk = b.dataset.pk; renderTema(m, k); });
   m.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { const id = b.dataset.goto; v.tab = ents.some(x => x.id === id) ? 'diapos' : 'media'; v.f = 'all'; renderTema(m, k); const el = document.getElementById('e-' + id); if (el) el.scrollIntoView({block:'start'}); });
   m.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { v.f = b.dataset.f; renderTema(m, k); });
   $('#swOpen', m).onclick = () => { v.open = !v.open; renderTema(m, k); };
