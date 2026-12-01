@@ -404,6 +404,19 @@ details.model[open] summary{margin-bottom:8px}
 .aifb{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:8px 12px;font-size:14.5px}
 .aifb ul{margin:4px 0 0;padding-left:18px}
 @media (max-width:760px){.rvcols{grid-template-columns:minmax(0,1fr)}}
+.mlist{display:flex;flex-direction:column;gap:8px}
+.mrow{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;cursor:pointer}
+.mrow:hover,.mrow:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+.mic{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:14px;font-weight:700}
+.mic.v{background:var(--bad-soft);color:var(--bad)}
+.mic.a{background:var(--accent-soft);color:var(--accent)}
+.mtx{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mtx b{font-size:15.5px;line-height:1.35}
+.mtags{display:flex;flex-wrap:wrap;gap:5px}
+.mtags:empty{display:none}
+.mds{white-space:nowrap}
+.msearch{width:100%;max-width:420px;border:1px solid var(--border-2);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 11px;font-size:14.5px}
+@media (max-width:760px){.mrow{grid-template-columns:30px minmax(0,1fr)}.mrow .tbadge2,.mrow .mds{grid-column:2}}
 .dotq.x{background:var(--bad-soft);border-color:transparent;color:var(--bad)}
 .mode{border:1px solid var(--border);background:var(--surface);border-radius:var(--r);padding:16px 18px;text-align:left;display:flex;flex-direction:column;gap:4px}
 .mode:hover{border-color:var(--border-2)}
@@ -695,7 +708,7 @@ applyTheme();
 
 /* navegación lateral */
 let cur = 'inicio';
-const PAGES = ['inicio','defs','pract','stats','pend'].concat(D.temas.map(t => t.tema));
+const PAGES = ['inicio','defs','pract','stats','pend','media'].concat(D.temas.map(t => t.tema));
 try { const h = (location.hash || '').slice(1); if (PAGES.includes(h)) cur = h; else if (store.page && PAGES.includes(store.page)) cur = store.page; } catch(e){}
 function navItem(k, ix, title, sub){ return `<button type="button" class="nav-i" data-go="${k}" ${/^T\d$/.test(k) ? `data-tema="${k}"` : ''} ${cur === k ? 'aria-current="page"' : ''}><span class="ix">${ix}</span><span class="nt">${esc(title)}</span>${sub ? `<span class="ns">${sub}</span>` : ''}</button>`; }
 function renderNav(){
@@ -703,7 +716,7 @@ function renderNav(){
   $('#navTemas').innerHTML = `<span class="eyebrow">Temas</span>` + D.temas.map(t => {
     const p = prog((t.diapositivas || []).concat(t.media || []));
     return navItem(t.tema, NUM(t.tema), t.titulo_corto, `<span>${(t.diapositivas || []).length} diap. · ${(t.media || []).length} víd./art.</span><span class="bar">${barHTML(p)}</span>`);
-  }).join('');
+  }).join('') + navItem('media', '▶', 'Vídeos y artículos', `<span class="mono">${MED.length}</span> de todos los temas`);
   const exams = store.attempts.filter(a => a.mode === 'exam' && a.graded);
   $('#navPract').innerHTML = `<span class="eyebrow">Práctica</span>` + navItem('pract', '✎', 'Practicar', sess && !sess.done ? '<span>sesión en curso</span>' : 'simulacro, a medida o definiciones') + navItem('defs', 'Aa', 'Definiciones', `<span class="mono">${DEFS.length}</span> términos`) + navItem('stats', '%', 'Estadísticas', exams.length ? `última nota <span class="mono">${fmtPts(exams[exams.length - 1].pts * 6 / (exams[exams.length - 1].max || 6))}</span> / 6` : 'aciertos y progreso')
     + `<span class="eyebrow" style="margin-top:12px">Seguimiento</span>` + navItem('pend', '!', 'Pendientes', `<span class="mono">${(D.dudas || []).length}</span> dudas`);
@@ -719,11 +732,47 @@ function go(k, anchor){
   cur = k; store.page = k; save(); closeMenu(); renderNav();
   const m = $('#main');
   if (/^T\d$/.test(k)){ m.dataset.tema = k; m.classList.add('tz'); } else { delete m.dataset.tema; m.classList.remove('tz'); }
-  if (k === 'inicio') renderInicio(m); else if (k === 'defs') renderDefs(m); else if (k === 'pract') renderPract(m); else if (k === 'stats') renderStats(m); else if (k === 'pend') renderPend(m); else renderTema(m, k);
+  if (k === 'inicio') renderInicio(m); else if (k === 'defs') renderDefs(m); else if (k === 'pract') renderPract(m); else if (k === 'stats') renderStats(m); else if (k === 'pend') renderPend(m); else if (k === 'media') renderMediaList(m); else renderTema(m, k);
   const t = D.temas.find(x => x.tema === k);
-  $('#topTitle').textContent = t ? `Tema ${NUM(k)} · ${t.titulo_corto}` : ({inicio:'Cómo es el examen', defs:'Definiciones', pract:'Practicar', stats:'Estadísticas', pend:'Pendientes'})[k];
+  $('#topTitle').textContent = t ? `Tema ${NUM(k)} · ${t.titulo_corto}` : ({inicio:'Cómo es el examen', defs:'Definiciones', pract:'Practicar', stats:'Estadísticas', pend:'Pendientes', media:'Vídeos y artículos'})[k];
   if (anchor){ const el = document.getElementById(anchor); if (el){ el.scrollIntoView({block:'start'}); return; } }
   window.scrollTo(0, 0);
+}
+
+/* lista de todos los vídeos y artículos */
+const mf = {tipo:'all', temas:new Set(D.temas.map(t => t.tema)), imp:'all', q:''};
+const vaSalir = x => /sald|100\s*%|va a (salir|caer)|cae seguro/i.test(x.enfasis || '');
+function goItem(tema, id, tab){ tv[tema] = Object.assign({tab:'diapos', f:'clave', open:true}, tv[tema], {tab, f:'all'}); go(tema, 'e-' + id); }
+function renderMediaList(m){
+  const isVid = x => x.tipo === 'video';
+  const all = MED.slice().sort((a, b) => a._t.localeCompare(b._t) || (a.diapositiva || 999) - (b.diapositiva || 999) || a.titulo.localeCompare(b.titulo));
+  const base = all.filter(x => (mf.tipo === 'all' || (mf.tipo === 'video') === isVid(x)) && mf.temas.has(x._t) && (!mf.q || norm(x.titulo + ' ' + (x.autor || '')).includes(norm(mf.q))));
+  const IMP = [['all', 'Todos', () => true], ['clave', 'Obligatorios', esClave], ['salir', '«Va a salir»', vaSalir], ['resto', 'Sin marcar', x => !esClave(x)]];
+  const vis = base.filter(IMP.find(i => i[0] === mf.imp)[2]);
+  const slideOf = x => { const t = D.temas.find(t => t.tema === x._t); return x.diapositiva ? (t.diapositivas || []).find(e => e.real === x.diapositiva || (e.slides || []).includes(x.diapositiva)) : null; };
+  const tags = x => [x.obligatoria && '<span class="tag obl">Obligatorio en el Word</span>', x.obligatorio_adi && '<span class="tag imp">Obligatorio en ADI</span>', vaSalir(x) && '<span class="tag hot">«Va a salir»</span>', x.oblig_companera && !vaSalir(x) && '<span class="tag">Obligatorio para la compañera</span>', x.estado === 'pendiente' && '<span class="tag off">Sin material</span>'].filter(Boolean).join('');
+  const chip = t => `<button type="button" class="chip" data-mt="${t.tema}" aria-pressed="${mf.temas.has(t.tema)}"><span class="dot" style="--tc:var(--t${NUM(t.tema)})"></span>${NUM(t.tema)} · ${esc(t.titulo_corto)}</button>`;
+  m.innerHTML = `<div class="page-h"><div class="crumb">Todos los temas</div><h2>Vídeos y artículos</h2><p class="muted">En el examen cae siempre un vídeo y un artículo, y puede ser cualquiera. Pulsa uno para ir a su ficha con la respuesta, o el número de diapositiva para ir a ella.</p></div>
+    <div class="panel setup">
+      <div class="srow"><span class="sl">Tipo</span><div class="seg" role="group" aria-label="Tipo">${[['all','Todos'],['video','Vídeos'],['articulo','Artículos']].map(([v, n]) => `<button type="button" data-mtipo="${v}" aria-pressed="${mf.tipo === v}">${n} <span class="mono muted">${all.filter(x => v === 'all' || (v === 'video') === isVid(x)).length}</span></button>`).join('')}</div></div>
+      <div class="srow"><span class="sl">Temas</span><div class="chips2">${D.temas.map(chip).join('')}<button type="button" class="linkbtn" id="mtAll">${mf.temas.size === D.temas.length ? 'Ninguno' : 'Todos'}</button></div></div>
+      <div class="srow"><span class="sl">Importancia</span><div class="seg" role="group" aria-label="Importancia">${IMP.map(([v, n, f]) => `<button type="button" data-mimp="${v}" aria-pressed="${mf.imp === v}">${n} <span class="mono muted">${base.filter(f).length}</span></button>`).join('')}</div></div>
+      <div class="srow"><span class="sl">Buscar</span><input type="search" id="mq" class="msearch" placeholder="Título o autor" value="${esc(mf.q)}"></div>
+    </div>
+    <p class="muted small" style="margin:10px 0">${vis.length} de ${all.length}</p>
+    <div class="mlist">${vis.length ? vis.map(x => { const sl = slideOf(x); return `<div class="mrow" data-open="${esc(x.id)}" data-t="${x._t}" tabindex="0" role="link">
+      <span class="mic ${isVid(x) ? 'v' : 'a'}" aria-hidden="true">${isVid(x) ? '▶' : '¶'}</span>
+      <div class="mtx"><b>${esc(x.titulo)}</b><span class="small muted">${isVid(x) ? 'Vídeo' : 'Artículo'}${x.autor && !/^(autor )?no consta/i.test(x.autor) ? ' · ' + esc(x.autor.length > 70 ? x.autor.slice(0, 68) + '…' : x.autor) : ''}</span><span class="mtags">${tags(x)}</span></div>
+      <span class="tbadge2" data-tema="${x._t}">Tema ${NUM(x._t)}</span>
+      ${x.diapositiva ? `<button type="button" class="linkbtn mds" data-slide="${esc(sl ? sl.id : x.id)}" data-t="${x._t}" data-istab="${sl ? 'diapos' : 'media'}">Diapositiva ${esc(x.diapositiva)} →</button>` : '<span class="small muted mds">Sin diapositiva</span>'}
+    </div>`; }).join('') : '<div class="empty">Nada con estos filtros.</div>'}</div>`;
+  m.querySelectorAll('[data-mtipo]').forEach(b => b.onclick = () => { mf.tipo = b.dataset.mtipo; renderMediaList(m); });
+  m.querySelectorAll('[data-mimp]').forEach(b => b.onclick = () => { mf.imp = b.dataset.mimp; renderMediaList(m); });
+  m.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { const t = b.dataset.mt; mf.temas.has(t) ? mf.temas.delete(t) : mf.temas.add(t); renderMediaList(m); });
+  $('#mtAll', m).onclick = () => { mf.temas = mf.temas.size === D.temas.length ? new Set() : new Set(D.temas.map(t => t.tema)); renderMediaList(m); };
+  const qi = $('#mq', m); qi.oninput = () => { clearTimeout(qi._t); qi._t = setTimeout(() => { mf.q = qi.value; renderMediaList(m); const n = $('#mq', m); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  m.querySelectorAll('[data-slide]').forEach(b => b.onclick = e => { e.stopPropagation(); goItem(b.dataset.t, b.dataset.slide, b.dataset.istab); });
+  m.querySelectorAll('.mrow').forEach(r => { r.onclick = () => goItem(r.dataset.t, r.dataset.open, 'media'); r.onkeydown = e => { if (e.key === 'Enter') r.click(); }; });
 }
 
 /* piezas de tema */
