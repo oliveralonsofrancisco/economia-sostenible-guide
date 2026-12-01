@@ -392,6 +392,18 @@ details.model[open] summary{margin-bottom:8px}
 .mcfb{font-weight:700;font-size:16px;margin-top:6px}
 .mcfb.ok{color:var(--ok)}
 .mcfb.bad{color:var(--bad)}
+.rvhead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+.rvhead p{flex:1 1 320px}
+.rvlist{display:flex;flex-direction:column;gap:14px}
+.rv{border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.rv h4{font-size:16.5px;line-height:1.4}
+.rvk{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rvcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.rvcols h5{font-family:var(--f-body);font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);margin:0 0 6px}
+.rv .mine{background:var(--sunken);border-radius:6px;padding:8px 12px;font-size:15px;line-height:1.55}
+.aifb{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:8px 12px;font-size:14.5px}
+.aifb ul{margin:4px 0 0;padding-left:18px}
+@media (max-width:760px){.rvcols{grid-template-columns:minmax(0,1fr)}}
 .dotq.x{background:var(--bad-soft);border-color:transparent;color:var(--bad)}
 .mode{border:1px solid var(--border);background:var(--surface);border-radius:var(--r);padding:16px 18px;text-align:left;display:flex;flex-direction:column;gap:4px}
 .mode:hover{border-color:var(--border-2)}
@@ -1065,6 +1077,46 @@ function buildDefTest(qs){
   });
 }
 let sess = null, tick = null;
+const SK = 'ecoSost.sess';
+function persistSess(){ try { if (!sess){ localStorage.removeItem(SK); return; } localStorage.setItem(SK, JSON.stringify(sess, (k, v) => (k !== '' && v && typeof v === 'object' && v.qid && v.prompt !== undefined) ? {__q:v.qid} : v)); } catch(e){} }
+function loadSess(){ try { const raw = localStorage.getItem(SK); if (!raw) return null; const o = JSON.parse(raw, (k, v) => v && typeof v === 'object' && v.__q ? (QBY[v.__q] || null) : v); if (!o || !Array.isArray(o.items) || o.items.some(it => !(it.q || (it.defs && it.defs.every(Boolean))))) return null; o.logged = o.logged || {}; o.ai = o.ai || {}; return o; } catch(e){ return null; } }
+sess = loadSess();
+function eachQ(fn){ sess.items.forEach((it, i) => (it.defs ? it.defs.map((d, j) => [d, `${i}.${j}`]) : [[it.q, `${i}`]]).forEach(([q, k]) => fn(q, k, it, i))); }
+function logGrade(q, k, f, now){
+  sess.logged = sess.logged || {}; const prev = sess.logged[k], l = store.log[q.qid] || {n:0, s:0};
+  store.log[q.qid] = {n:l.n + (prev == null ? 1 : 0), s:Math.round((l.s + f - (prev || 0)) * 100) / 100, last:now};
+  store.st[q.sk] = f >= .75 ? 'ok' : f >= .4 ? 'rep' : 'no';
+  const dk = dayKey(now), d = store.days[dk] || {n:0, s:0, sec:0};
+  store.days[dk] = {n:d.n + (prev == null ? 1 : 0), s:Math.round((d.s + f - (prev || 0)) * 100) / 100, sec:d.sec || 0};
+  sess.logged[k] = f;
+}
+function syncAttempt(now){
+  const res = []; eachQ((q, k) => { const f = sess.sc[k]; if (f != null) res.push({q:q.qid, t:q.tema, k:q.kind, f}); });
+  const sc = sessScore(); sess.result = Object.assign(sess.result || {}, {pts:sc.pts, max:sc.max, graded:sc.graded, total:sc.total, res});
+  if (res.length){
+    let a = store.attempts.find(x => x.id === sess.attemptId);
+    if (!a){ a = {id:'a' + now, ts:now, mode:sess.mode, n:sess.items.length, dur:sess.result.dur || 0, temas:(sess.meta && sess.meta.temas) || null}; sess.attemptId = a.id; store.attempts.push(a); store.attempts = store.attempts.slice(-60); }
+    Object.assign(a, {pts:Math.round(sc.pts * 100) / 100, max:sc.max, graded:sc.graded, res});
+    save('s'); save('p');
+  }
+  persistSess();
+}
+function regrade(k, v){ const now = Date.now(); eachQ((q, kk) => { if (kk === k) logGrade(q, k, v, now); }); sess.sc[k] = v; syncAttempt(now); }
+let SAMPLE = null;
+try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('sample').then(x => { SAMPLE = x || null; if (SAMPLE && cur === 'pract' && sess && sess.done) renderPract($('#main')); }).catch(() => {}); } catch(e){}
+async function aiGrade(q, ans){
+  const def = q.kind === 'definicion';
+  const prompt = `Eres el profesor de «Economía y Sociedad para un entorno sostenible» (Universidad de Navarra) corrigiendo un examen escrito a mano. Criterio del profesor: el espacio es limitado y solo se piden las ideas básicas; no hace falta escribirlo igual que el modelo, basta con que las ideas básicas estén y sean correctas. No penalices faltas de ortografía ni el estilo.
+Tipo de pregunta: ${KIND[q.kind] || q.kind}.
+Pregunta: ${q.prompt}
+Respuesta modelo: ${q.answer}
+Respuesta del alumno: ${ans}
+Devuelve SOLO un objeto JSON: {"nota": ${def ? '0 o 1 (1 si la definición es correcta en lo esencial)' : '0, 0.25, 0.5, 0.75 o 1'}, "comentario": "<máximo 40 palabras, en español, tuteando: qué está bien y qué falta o está mal>", "falta": ["<idea básica que falta>", "..."]}`;
+  let out = typeof SAMPLE.json === 'function' ? await SAMPLE.json(prompt) : null;
+  if (!out){ const r = await SAMPLE(prompt); const t = (r && r.text) || ''; out = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }
+  const allowed = def ? [0, 1] : [0, .25, .5, .75, 1], n = +out.nota;
+  return {nota:allowed.reduce((b, x) => Math.abs(x - n) < Math.abs(b - n) ? x : b, 0), comentario:String(out.comentario || ''), falta:Array.isArray(out.falta) ? out.falta.map(String).slice(0, 5) : []};
+}
 function poolFor(){
   let p = BANK.filter(q => pset.temas.has(q.tema) && pset.kinds.has(q.kind));
   if (pset.filter === 'imp') p = p.filter(q => q.imp);
@@ -1103,7 +1155,7 @@ function sessScore(){
   return {pts, max, graded, total};
 }
 function renderPract(m){
-  stopTick();
+  stopTick(); persistSess();
   if (!sess) return renderSetup(m);
   if (sess.done) return renderResults(m);
   renderSession(m);
@@ -1208,7 +1260,7 @@ function renderSession(m){
     </div>
     <div class="navq"><button type="button" class="btn" id="prevQ" ${idx === 0 ? 'disabled' : ''}>← Anterior</button><span class="sp"></span>${idx < N - 1 ? '<button type="button" class="btn pri" id="nextQ">Siguiente →</button>' : '<button type="button" class="btn pri" id="finish2">Terminar y ver resultados</button>'}</div>`;
   wireBar();
-  m.querySelectorAll('textarea[data-key]').forEach(ta => ta.oninput = () => { sess.ans[ta.dataset.key] = ta.value; const c = m.querySelector(`.counter[data-for="${ta.dataset.key}"]`), n = words(ta.value), lim = +ta.dataset.lim; c.textContent = `${n} palabras${n > lim ? ' · más de lo que cabe en una cara' : ''}`; c.classList.toggle('over', n > lim); });
+  m.querySelectorAll('textarea[data-key]').forEach(ta => ta.oninput = () => { sess.ans[ta.dataset.key] = ta.value; clearTimeout(ta._pt); ta._pt = setTimeout(persistSess, 400); const c = m.querySelector(`.counter[data-for="${ta.dataset.key}"]`), n = words(ta.value), lim = +ta.dataset.lim; c.textContent = `${n} palabras${n > lim ? ' · más de lo que cabe en una cara' : ''}`; c.classList.toggle('over', n > lim); });
   m.querySelectorAll('[data-reveal]').forEach(b => b.onclick = () => { sess.rev[b.dataset.reveal] = true; renderPract(m); });
   m.querySelectorAll('[data-grade]').forEach(b => b.onclick = () => { sess.sc[b.dataset.grade] = +b.dataset.v; renderPract(m); });
   m.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { sess.i = +b.dataset.jump; renderPract(m); window.scrollTo(0, 0); });
@@ -1218,17 +1270,11 @@ function renderSession(m){
 }
 function finishSession(m){
   stopTick();
-  const now = Date.now(), dur = Math.round(sessEl()), dk = dayKey(now), res = [];
-  sess.items.forEach((it, i) => { const list = it.defs ? it.defs.map((d, j) => [d, `${i}.${j}`]) : [[it.q, `${i}`]]; list.forEach(([q, k]) => { const f = sess.sc[k]; if (f == null) return; res.push({q:q.qid, t:q.tema, k:q.kind, f}); const l = store.log[q.qid] || {n:0, s:0}; store.log[q.qid] = {n:l.n + 1, s:Math.round((l.s + f) * 100) / 100, last:now}; store.st[q.sk] = f >= .75 ? 'ok' : f >= .4 ? 'rep' : 'no'; }); });
-  const sc = sessScore();
-  if (res.length){
-    const d = store.days[dk] || {n:0, s:0, sec:0};
-    store.days[dk] = {n:d.n + res.length, s:Math.round((d.s + res.reduce((a, r) => a + r.f, 0)) * 100) / 100, sec:(d.sec || 0) + dur};
-    store.attempts.push({id:'a' + now, ts:now, mode:sess.mode, n:sess.items.length, pts:Math.round(sc.pts * 100) / 100, max:sc.max, graded:sc.graded, dur, res, temas:sess.meta.temas || null});
-    store.attempts = store.attempts.slice(-60);
-    save('s'); save('p');
-  }
-  sess.done = true; sess.result = {pts:sc.pts, max:sc.max, graded:sc.graded, total:sc.total, dur, res};
+  const now = Date.now(), dur = Math.round(sessEl()), dk = dayKey(now);
+  sess.logged = {}; sess.ai = sess.ai || {}; sess.result = {dur};
+  eachQ((q, k) => { const f = sess.sc[k]; if (f != null) logGrade(q, k, f, now); });
+  const d = store.days[dk] || {n:0, s:0, sec:0}; store.days[dk] = Object.assign({}, d, {sec:(d.sec || 0) + dur});
+  sess.done = true; syncAttempt(now); save('s');
   renderNav(); renderPract(m); window.scrollTo(0, 0);
 }
 function groupRows(res, key, labels, colorVar){
@@ -1242,6 +1288,24 @@ function hbars(rows, opts = {}){
 }
 const temaLabels = D.temas.map(t => [t.tema, `${NUM(t.tema)} · ${t.titulo_corto}`]);
 const kindLabels = KORDER.map(k => [k, KIND[k]]);
+function reviewHTML(){
+  const test = sess.mode === 'defs-test', rows = [];
+  eachQ((q, k, it, i) => rows.push({q, k, it, i}));
+  const pend = rows.filter(r => sess.sc[r.k] == null).length, answered = rows.filter(r => (sess.ans[r.k] || '').trim()).length;
+  const head = test ? '' : `<div class="rvhead">${pend ? `<p><b>Te faltan ${pend} de ${rows.length} por corregir.</b> Compara tu respuesta con la del folio y ponte nota, ${SAMPLE ? 'o deja que Claude las corrija.' : 'con sinceridad: las estadísticas salen de ahí.'}</p>` : '<p><b>Todo corregido.</b> Puedes cambiar cualquier nota.</p>'}
+    ${SAMPLE && answered ? `<button type="button" class="btn pri" id="aiGrade">Corregir con Claude</button>` : ''}${sess.aiErr ? `<p class="small" style="color:var(--bad)">${esc(sess.aiErr)}</p>` : ''}</div>`;
+  return `<div class="panel"><h3>Corrección pregunta a pregunta</h3>${head}<div class="rvlist">${rows.map(({q, k, it, i}) => {
+    const f = sess.sc[k], a = sess.ans[k], g = sess.ai && sess.ai[k], def = q.kind === 'definicion';
+    const mine = test ? (a != null ? it.opts[+a] : '') : (a || '').trim();
+    const grades = def ? [[0,'Fallo'],[1,'Bien']] : [[0,'0'],[.25,'¼'],[.5,'½'],[.75,'¾'],[1,'1']];
+    return `<article class="rv"><div class="rvk"><span class="rs ${f == null ? '' : f >= .75 ? 'ok' : f >= .4 ? 'part' : 'miss'}">${f == null ? 'sin nota' : fmtPct(f)}</span><span class="tag">${esc(it.lab || KIND[q.kind])}</span><a href="#e-${esc(q.src)}" data-go="${q.tema}" data-anchor="e-${esc(q.src)}" class="small">Tema ${NUM(q.tema)} ↗</a></div>
+      <h4>${esc(test ? '¿Qué es «' + q.term + '»?' : q.prompt)}</h4>
+      <div class="rvcols"><div><h5>Tu respuesta</h5>${mine ? `<div class="mine">${paras(mine)}</div>` : '<p class="muted">Sin responder aquí. Si la escribiste en papel, compárala y ponte nota.</p>'}</div>
+      <div><h5>${test ? 'La correcta' : 'Respuesta para el folio'}</h5><div class="folio">${paras(test ? it.opts[it.ok] : q.answer)}</div></div></div>
+      ${g ? `<div class="aifb"><b>Claude: ${def ? (g.nota ? 'bien' : 'fallo') : fmtPct(g.nota)}</b> ${esc(g.comentario)}${g.falta.length ? `<ul>${g.falta.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      ${test ? '' : `<div class="grade"><span class="muted small">${f == null ? 'Ponte nota:' : 'Tu nota:'}</span>${grades.map(([v, l]) => `<button type="button" data-rgrade="${k}" data-v="${v}" aria-pressed="${f === v}">${l}</button>`).join('')}</div>`}
+    </article>`; }).join('')}</div></div>`;
+}
 function renderResults(m){
   const r = sess.result, exam = sess.mode === 'exam';
   const pct = r.graded ? r.res.reduce((a, x) => a + x.f, 0) / r.res.length : 0;
@@ -1258,10 +1322,22 @@ function renderResults(m){
       <div class="panel"><h3>Por tema</h3>${hbars(groupRows(r.res, 't', temaLabels, k => `var(--t${NUM(k)})`))}</div>
       <div class="panel"><h3>Por tipo de pregunta</h3>${hbars(groupRows(r.res, 'k', kindLabels, () => 'var(--accent)'))}</div>
     </div>
-    <div class="panel"><h3>Pregunta a pregunta</h3><ul class="rlist">${sess.items.flatMap((it, i) => it.defs ? it.defs.map((d, j) => [d, sess.sc[`${i}.${j}`]]) : [[it.q, sess.sc[`${i}`]]]).map(([q, f]) => `<li><span class="rs ${f == null ? '' : f >= .75 ? 'ok' : f >= .4 ? 'part' : 'miss'}">${f == null ? '—' : fmtPct(f)}</span><span class="rq">${esc(q.prompt)}</span><a href="#e-${esc(q.src)}" data-go="${q.tema}" data-anchor="e-${esc(q.src)}">Tema ${NUM(q.tema)} ↗</a></li>`).join('')}</ul></div>
+    ${reviewHTML()}
     <div class="startbar"><span class="muted">Las preguntas con 0,75 o más pasan a «Lo sé»; las de 0,4 a 0,75, a «Repasar»; el resto, a «No lo sé».</span><span class="sp"></span>
       ${fails.length ? `<button type="button" class="btn" id="redoFails">Repetir las ${fails.length} falladas</button>` : ''}<button type="button" class="btn" data-go="stats">Ver estadísticas</button><button type="button" class="btn pri" id="newP">Nueva práctica</button></div></div>`;
   $('#newP', m).onclick = () => { sess = null; renderPract(m); };
+  m.querySelectorAll('[data-rgrade]').forEach(b => b.onclick = () => { regrade(b.dataset.rgrade, +b.dataset.v); const y = scrollY; renderPract(m); scrollTo(0, y); });
+  const ai = $('#aiGrade', m);
+  if (ai) ai.onclick = async () => {
+    const todo = []; eachQ((q, k) => { if (sess.mode !== 'defs-test' && (sess.ans[k] || '').trim() && !(sess.ai && sess.ai[k])) todo.push([q, k]); });
+    sess.ai = sess.ai || {}; ai.disabled = true; let n = 0;
+    for (const [q, k] of todo){
+      ai.textContent = `Corrigiendo ${++n} de ${todo.length}…`;
+      try { const g = await aiGrade(q, sess.ans[k]); sess.ai[k] = g; regrade(k, g.nota); }
+      catch(e){ const code = e && e.code; sess.aiErr = code === 'not_granted' ? 'No has dado permiso para que Claude corrija. Puedes corregir tú con los botones.' : code === 'rate_limited' ? 'Demasiadas peticiones seguidas: espera un poco y vuelve a pulsar.' : 'No se pudo corregir alguna respuesta. Vuelve a intentarlo.'; break; }
+    }
+    persistSess(); const y = scrollY; renderPract(m); scrollTo(0, y);
+  };
   const rf = $('#redoFails', m); if (rf) rf.onclick = () => sess.mode === 'defs-test' ? startSession(buildDefTest(fails), 'defs-test', {repaso:true}) : startSession(fails.map(q => ({lab:KIND[q.kind], q})), sess.mode === 'defs-write' ? 'defs-write' : 'custom', {repaso:true});
 }
 
