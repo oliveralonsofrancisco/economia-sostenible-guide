@@ -739,7 +739,13 @@ function go(k, anchor){
   cur = k; store.page = k; save(); closeMenu(); renderNav();
   const m = $('#main');
   if (/^T\d$/.test(k)){ m.dataset.tema = k; m.classList.add('tz'); } else { delete m.dataset.tema; m.classList.remove('tz'); }
-  if (k === 'inicio') renderInicio(m); else if (k === 'defs') renderDefs(m); else if (k === 'pract') renderPract(m); else if (k === 'stats') renderStats(m); else if (k === 'pend') renderPend(m); else if (k === 'media') renderMediaList(m); else renderTema(m, k);
+  try {
+    if (k === 'inicio') renderInicio(m); else if (k === 'defs') renderDefs(m); else if (k === 'pract') renderPract(m); else if (k === 'stats') renderStats(m); else if (k === 'pend') renderPend(m); else if (k === 'media') renderMediaList(m); else renderTema(m, k);
+  } catch (err){
+    console.error(err);
+    if (k === 'pract'){ try { stopTick(); sess = null; persistSess(); renderPract(m); m.insertAdjacentHTML('afterbegin', `<div class="panel" style="margin-bottom:12px;border-color:var(--warn)"><b>La práctica anterior no se podía abrir y se ha descartado.</b> <span class="muted small">(${esc(err && err.message || err)})</span></div>`); } catch (e2){ m.innerHTML = `<div class="empty">No se pudo abrir Practicar: ${esc(e2 && e2.message || e2)}</div>`; } }
+    else m.innerHTML = `<div class="empty">Algo ha fallado al abrir esta página: ${esc(err && err.message || err)}. Recarga la página y, si se repite, avisa con una captura.</div>`;
+  }
   const t = D.temas.find(x => x.tema === k);
   $('#topTitle').textContent = t ? `Tema ${NUM(k)} · ${t.titulo_corto}` : ({inicio:'Cómo es el examen', defs:'Definiciones', pract:'Practicar', stats:'Estadísticas', pend:'Pendientes', media:'Vídeos y artículos'})[k];
   if (anchor){ const el = document.getElementById(anchor); if (el){ el.scrollIntoView({block:'start'}); return; } }
