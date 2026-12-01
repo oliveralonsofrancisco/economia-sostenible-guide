@@ -768,7 +768,7 @@ function renderMediaList(m){
       <div class="srow"><span class="sl">Tipo</span><div class="seg" role="group" aria-label="Tipo">${[['all','Todos'],['video','Vídeos'],['articulo','Artículos']].map(([v, n]) => `<button type="button" data-mtipo="${v}" aria-pressed="${mf.tipo === v}">${n} <span class="mono muted">${all.filter(x => v === 'all' || (v === 'video') === isVid(x)).length}</span></button>`).join('')}</div></div>
       <div class="srow"><span class="sl">Temas</span><div class="chips2">${D.temas.map(chip).join('')}<button type="button" class="linkbtn" id="mtAll">${mf.temas.size === D.temas.length ? 'Ninguno' : 'Todos'}</button></div></div>
       <div class="srow"><span class="sl">Importancia</span><div class="seg" role="group" aria-label="Importancia">${IMP.map(([v, n, f]) => `<button type="button" data-mimp="${v}" aria-pressed="${mf.imp === v}">${n} <span class="mono muted">${base.filter(f).length}</span></button>`).join('')}</div></div>
-      <div class="srow"><span class="sl">Buscar</span><input type="search" id="mq" class="msearch" placeholder="Título o autor" value="${esc(mf.q)}"></div>
+      <div class="srow"><span class="sl">Buscar</span><div class="chips2"><input type="search" id="mq" class="msearch" placeholder="Título o autor" value="${esc(mf.q)}"><button type="button" class="btn" id="mReset" title="Las casillas marcadas no se tocan">Quitar filtros</button></div></div>
     </div>
     ${lnTabs}
     <div class="mprog"><span>Llevas <b class="mono">${nOk}</b> de <b class="mono">${all.length}</b> aprendidos</span><span class="meter2" aria-hidden="true"><i style="width:${100 * nOk / (all.length || 1)}%"></i></span><span class="muted small">${vis.length} en la lista</span></div>
@@ -785,6 +785,7 @@ function renderMediaList(m){
   m.querySelectorAll('.mchk').forEach(l => l.onclick = e => e.stopPropagation());
   m.querySelectorAll('[data-learn]').forEach(c => c.onchange = () => { const id = c.dataset.learn; if (c.checked) store.st[id] = 'ok'; else delete store.st[id]; save('p'); renderNav(); const y = scrollY; renderMediaList(m); scrollTo(0, y); });
   m.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { const t = b.dataset.mt; mf.temas.has(t) ? mf.temas.delete(t) : mf.temas.add(t); renderMediaList(m); });
+  $('#mReset', m).onclick = () => { Object.assign(mf, {tipo:'all', temas:new Set(D.temas.map(t => t.tema)), imp:'all', q:'', ln:'all'}); renderMediaList(m); };
   $('#mtAll', m).onclick = () => { mf.temas = mf.temas.size === D.temas.length ? new Set() : new Set(D.temas.map(t => t.tema)); renderMediaList(m); };
   const qi = $('#mq', m); qi.oninput = () => { clearTimeout(qi._t); qi._t = setTimeout(() => { mf.q = qi.value; renderMediaList(m); const n = $('#mq', m); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
   m.querySelectorAll('[data-slide]').forEach(b => b.onclick = e => { e.stopPropagation(); goItem(b.dataset.t, b.dataset.slide, b.dataset.istab); });
