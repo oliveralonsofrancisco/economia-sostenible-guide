@@ -377,7 +377,22 @@ details.model[open] summary{margin-bottom:8px}
 
 
 /* practicar */
-.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.mcterm{font-family:var(--f-head);font-size:24px;font-weight:600;margin:4px 0 6px}
+.mcopts{display:flex;flex-direction:column;gap:8px}
+.mco{display:flex;gap:12px;align-items:flex-start;text-align:left;border:1px solid var(--border-2);background:var(--surface);border-radius:9px;padding:11px 14px;font-size:15px;line-height:1.45;color:var(--text)}
+.mco:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
+.mco .mcl{flex:none;width:24px;height:24px;border-radius:6px;background:var(--sunken);display:grid;place-items:center;font-family:var(--f-mono);font-size:13px;font-weight:600;color:var(--text-2)}
+.mco.right{border-color:var(--ok);background:var(--ok-soft)}
+.mco.right .mcl{background:var(--ok);color:var(--surface)}
+.mco.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.mco.wrong .mcl{background:var(--bad);color:var(--surface)}
+.mco.dim{opacity:.6}
+.mco:disabled{cursor:default}
+.mcfb{font-weight:700;font-size:16px;margin-top:6px}
+.mcfb.ok{color:var(--ok)}
+.mcfb.bad{color:var(--bad)}
+.dotq.x{background:var(--bad-soft);border-color:transparent;color:var(--bad)}
 .mode{border:1px solid var(--border);background:var(--surface);border-radius:var(--r);padding:16px 18px;text-align:left;display:flex;flex-direction:column;gap:4px}
 .mode:hover{border-color:var(--border-2)}
 .mode[aria-checked="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:var(--accent-soft)}
@@ -485,7 +500,7 @@ details.model[open] summary{margin-bottom:8px}
 .sync[data-s="cloud"]::before{background:var(--ok)}
 .sync[data-s="saving"]::before{background:var(--warn)}
 .sync[data-s="error"]::before{background:var(--bad)}
-@media (max-width:960px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.resgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:960px){.modes{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.resgrid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:620px){.modes{grid-template-columns:minmax(0,1fr)}.srow{grid-template-columns:minmax(0,1fr)}.hbr,.covr{grid-template-columns:minmax(0,1fr) 84px}.hbr .hbt,.covr .stk{grid-column:1/-1;grid-row:2}.rlist li{grid-template-columns:56px minmax(0,1fr)}.rlist li a{grid-column:2}}
 
 /* pantallas anchas */
@@ -678,7 +693,7 @@ function renderNav(){
     return navItem(t.tema, NUM(t.tema), t.titulo_corto, `<span>${(t.diapositivas || []).length} diap. · ${(t.media || []).length} víd./art.</span><span class="bar">${barHTML(p)}</span>`);
   }).join('');
   const exams = store.attempts.filter(a => a.mode === 'exam' && a.graded);
-  $('#navPract').innerHTML = `<span class="eyebrow">Práctica</span>` + navItem('pract', '✎', 'Practicar', sess && !sess.done ? '<span>sesión en curso</span>' : 'simulacro o a medida') + navItem('defs', 'Aa', 'Definiciones', `<span class="mono">${DEFS.length}</span> términos`) + navItem('stats', '%', 'Estadísticas', exams.length ? `última nota <span class="mono">${fmtPts(exams[exams.length - 1].pts * 6 / (exams[exams.length - 1].max || 6))}</span> / 6` : 'aciertos y progreso')
+  $('#navPract').innerHTML = `<span class="eyebrow">Práctica</span>` + navItem('pract', '✎', 'Practicar', sess && !sess.done ? '<span>sesión en curso</span>' : 'simulacro, a medida o definiciones') + navItem('defs', 'Aa', 'Definiciones', `<span class="mono">${DEFS.length}</span> términos`) + navItem('stats', '%', 'Estadísticas', exams.length ? `última nota <span class="mono">${fmtPts(exams[exams.length - 1].pts * 6 / (exams[exams.length - 1].max || 6))}</span> / 6` : 'aciertos y progreso')
     + `<span class="eyebrow" style="margin-top:12px">Seguimiento</span>` + navItem('pend', '!', 'Pendientes', `<span class="mono">${(D.dudas || []).length}</span> dudas`);
 }
 const side = $('#side'), scrim = $('#scrim'), menuBtn = $('#menuBtn');
@@ -1022,7 +1037,33 @@ function pickW(pool, n, used, wfn){ const p = pool.filter(q => !used.has(q.qid))
 const wDefault = q => (1.25 - mastery(q)) * (['T3','T4','T5'].includes(q.tema) ? 1.3 : 1) * (q.imp ? 1.3 : 1);
 
 /* ---------- practicar ---------- */
-const pset = {mode:'exam', temas:new Set(D.temas.map(t => t.tema)), kinds:new Set(KORDER), filter:'all', n:10};
+const pset = {mode:'exam', temas:new Set(D.temas.map(t => t.tema)), kinds:new Set(KORDER), filter:'all', n:10, dfmt:'test', dn:20};
+const MODEL = {exam:'Examen completo', custom:'Práctica a medida', 'defs-test':'Definiciones · tipo test', 'defs-write':'Definiciones · escribir'};
+function defsPool(){
+  let p = BANK.filter(q => q.kind === 'definicion' && pset.temas.has(q.tema) && (pset.dfmt === 'write' || q.term));
+  if (pset.filter === 'imp') p = p.filter(q => q.imp);
+  if (pset.filter === 'weak') p = p.filter(q => ['rep','no'].includes(st(q.sk)) || (lg(q) && lg(q).s / lg(q).n < .6));
+  if (pset.filter === 'new') p = p.filter(q => !lg(q));
+  return p;
+}
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function maskTerm(text, term){
+  let out = String(text || '');
+  const parts = [term, String(term).split(' (')[0]].filter(x => x && x.length > 2);
+  parts.forEach(t => { out = out.replace(new RegExp(reEsc(t), 'gi'), '___'); });
+  return out;
+}
+function buildDefTest(qs){
+  const all = BANK.filter(q => q.kind === 'definicion' && q.term);
+  return qs.map(q => {
+    const same = shuffle(all.filter(x => x.qid !== q.qid && x.tema === q.tema && x.answer !== q.answer));
+    const other = shuffle(all.filter(x => x.qid !== q.qid && x.tema !== q.tema && x.answer !== q.answer));
+    const dis = same.concat(other).slice(0, 3);
+    const opts = shuffle([q].concat(dis));
+    return {lab:'Definición · tipo test', q, opts:opts.map(x => maskTerm(x.answer, x.term)), ok:opts.indexOf(q)};
+  });
+}
 let sess = null, tick = null;
 function poolFor(){
   let p = BANK.filter(q => pset.temas.has(q.tema) && pset.kinds.has(q.kind));
@@ -1047,6 +1088,12 @@ function startSession(items, mode, meta){
   sess = {mode, items, i:0, ans:{}, sc:{}, rev:{}, t0:Date.now(), limit: mode === 'exam' ? 90 * 60 : 0, meta: meta || {}, done:false};
   renderPract($('#main'));
 }
+document.addEventListener('keydown', e => {
+  if (cur !== 'pract' || !sess || sess.done || sess.paused || sess.mode !== 'defs-test' || /input|textarea/i.test((e.target.tagName || ''))) return;
+  const it = sess.items[sess.i], k = e.key;
+  if (/^[1-4]$/.test(k) && sess.ans[`${sess.i}`] == null){ const b = document.querySelector(`[data-mc="${+k - 1}"]`); if (b) b.click(); }
+  else if ((k === 'Enter' || k === 'ArrowRight') && sess.ans[`${sess.i}`] != null){ const b = document.querySelector('#nextQ, #finish2'); if (b && !b.disabled) b.click(); }
+});
 const sessEl = () => (Date.now() - sess.t0 - (sess.pausedMs || 0) - (sess.paused ? Date.now() - sess.paused : 0)) / 1000;
 function stopTick(){ if (tick){ clearInterval(tick); tick = null; } }
 function keysOf(it, idx){ return it.defs ? it.defs.map((_, j) => `${idx}.${j}`) : [`${idx}`]; }
@@ -1064,26 +1111,39 @@ function renderPract(m){
 function renderSetup(m){
   const pool = poolFor();
   const chip = (set, v, label) => `<button type="button" class="chip" data-set="${set}" data-v="${v}" aria-pressed="${pset[set].has(v)}">${label}</button>`;
-  const nAvail = pset.mode === 'exam' ? BANK.length : pool.length;
+  const nAvail = pset.mode === 'exam' ? BANK.length : pset.mode === 'defs' ? defsPool().length : pool.length;
   m.innerHTML = `<div class="page-h"><div class="crumb">Práctica</div><h2>Practicar</h2><p class="muted">Genera un simulacro con el formato real o una práctica a medida. Escribe tu respuesta, mírala contra la respuesta para el folio y ponte nota con sinceridad: las estadísticas salen de ahí.</p></div>
     <div class="modes" role="radiogroup" aria-label="Modo">
       <button type="button" class="mode" role="radio" data-mode="exam" aria-checked="${pset.mode === 'exam'}"><span class="mt">Examen completo</span><span class="md">El formato real: un vídeo, un artículo, 4 definiciones, 2 preguntas cortas y una larga. 6 caras, sobre 6 puntos y con cronómetro de 90 minutos.</span></button>
       <button type="button" class="mode" role="radio" data-mode="custom" aria-checked="${pset.mode === 'custom'}"><span class="mt">Práctica a medida</span><span class="md">Elige temas, tipos de pregunta y cuántas. Para atacar lo que peor llevas.</span></button>
+      <button type="button" class="mode" role="radio" data-mode="defs" aria-checked="${pset.mode === 'defs'}"><span class="mt">Definiciones</span><span class="md">Solo definiciones: tipo test (eliges entre 4) o escribiéndolas tú. En el examen caen 4 de 0,25.</span></button>
     </div>
+    ${pset.mode === 'defs' ? `<div class="panel setup">
+      <div class="srow"><span class="sl">Formato</span><div class="seg" role="group" aria-label="Formato">${[['test','Tipo test'],['write','Escribir la definición']].map(([v, n]) => `<button type="button" data-dfmt="${v}" aria-pressed="${pset.dfmt === v}">${n}</button>`).join('')}</div></div>
+      <div class="srow"><span class="sl">Temas</span><div class="chips2">${D.temas.map(t => chip('temas', t.tema, `<span class="dot" style="--tc:var(--t${NUM(t.tema)})"></span>${NUM(t.tema)} · ${esc(t.titulo_corto)} <span class="mono muted">${BANK.filter(q => q.kind === 'definicion' && q.tema === t.tema && (pset.dfmt === 'write' || q.term)).length}</span>`)).join('')}<button type="button" class="linkbtn" data-all="temas">${pset.temas.size === D.temas.length ? 'Ninguno' : 'Todos'}</button></div></div>
+      <div class="srow"><span class="sl">Qué definiciones</span><div class="seg" role="group" aria-label="Qué definiciones">${[['all','Todas'],['imp','Obligatorias + muy importantes'],['weak','Las que fallo'],['new','Nunca practicadas']].map(([v, n]) => `<button type="button" data-filter="${v}" aria-pressed="${pset.filter === v}">${n}</button>`).join('')}</div></div>
+      <div class="srow"><span class="sl">Cuántas</span><div class="seg" role="group" aria-label="Número de definiciones">${[[10,'10'],[20,'20'],[40,'40'],[0,'Todas']].map(([n, l]) => `<button type="button" data-dn="${n}" aria-pressed="${pset.dn === n}">${l}</button>`).join('')}</div></div>
+    </div>` : ''}
     ${pset.mode === 'custom' ? `<div class="panel setup">
       <div class="srow"><span class="sl">Temas</span><div class="chips2">${D.temas.map(t => chip('temas', t.tema, `<span class="dot" style="--tc:var(--t${NUM(t.tema)})"></span>${NUM(t.tema)} · ${esc(t.titulo_corto)}`)).join('')}<button type="button" class="linkbtn" data-all="temas">${pset.temas.size === D.temas.length ? 'Ninguno' : 'Todos'}</button></div></div>
       <div class="srow"><span class="sl">Tipo de pregunta</span><div class="chips2">${KORDER.map(k => chip('kinds', k, `${KIND[k]} <span class="mono muted">${BANK.filter(q => q.kind === k && pset.temas.has(q.tema)).length}</span>`)).join('')}<button type="button" class="linkbtn" data-all="kinds">${pset.kinds.size === KORDER.length ? 'Ninguno' : 'Todos'}</button></div></div>
       <div class="srow"><span class="sl">Qué preguntas</span><div class="seg" role="group" aria-label="Qué preguntas">${[['all','Todas'],['imp','Obligatorias + muy importantes'],['weak','Las que fallo'],['new','Nunca practicadas'],['worst','Mis peores resultados']].map(([v, n]) => `<button type="button" data-filter="${v}" aria-pressed="${pset.filter === v}">${n}</button>`).join('')}</div></div>
       <div class="srow"><span class="sl">Cuántas</span><div class="seg" role="group" aria-label="Número de preguntas">${[5, 10, 15, 20].map(n => `<button type="button" data-n="${n}" aria-pressed="${pset.n === n}">${n}</button>`).join('')}</div></div>
     </div>` : ''}
-    <div class="startbar"><span class="muted">${pset.mode === 'exam' ? `Se eligen 6 preguntas entre las <b class="mono">${BANK.length}</b> del banco. Salen más las de los temas clave y las que peor llevas.` : `<b class="mono">${nAvail}</b> preguntas cumplen los filtros.`}</span><button type="button" class="btn pri big" id="goStart" ${nAvail ? '' : 'disabled'}>${pset.mode === 'exam' ? 'Empezar el examen' : 'Empezar la práctica'}</button></div>`;
+    <div class="startbar"><span class="muted">${pset.mode === 'exam' ? `Se eligen 6 preguntas entre las <b class="mono">${BANK.length}</b> del banco. Salen más las de los temas clave y las que peor llevas.` : (pset.mode === 'defs' ? `<b class="mono">${nAvail}</b> definiciones cumplen los filtros.` : `<b class="mono">${nAvail}</b> preguntas cumplen los filtros.`)}</span><button type="button" class="btn pri big" id="goStart" ${nAvail ? '' : 'disabled'}>${pset.mode === 'exam' ? 'Empezar el examen' : 'Empezar la práctica'}</button></div>`;
   m.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { pset.mode = b.dataset.mode; renderSetup(m); });
   m.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const s = pset[b.dataset.set]; s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); renderSetup(m); });
   m.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const k = b.dataset.all, full = k === 'temas' ? D.temas.map(t => t.tema) : KORDER; pset[k] = pset[k].size === full.length ? new Set() : new Set(full); renderSetup(m); });
   m.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { pset.filter = b.dataset.filter; renderSetup(m); });
   m.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { pset.n = +b.dataset.n; renderSetup(m); });
+  m.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { pset.dn = +b.dataset.dn; renderSetup(m); });
+  m.querySelectorAll('[data-dfmt]').forEach(b => b.onclick = () => { pset.dfmt = b.dataset.dfmt; renderSetup(m); });
   $('#goStart', m).onclick = () => {
     if (pset.mode === 'exam') return startSession(buildExam(), 'exam');
+    if (pset.mode === 'defs'){
+      const dp = defsPool(), qs = pset.filter === 'all' || pset.filter === 'imp' ? pickW(dp, pset.dn || dp.length, new Set(), wDefault) : shuffle(dp).slice(0, pset.dn || dp.length);
+      return pset.dfmt === 'test' ? startSession(buildDefTest(qs), 'defs-test', {temas:[...pset.temas]}) : startSession(qs.map(q => ({lab:'Definición', q})), 'defs-write', {temas:[...pset.temas]});
+    }
     const pool2 = poolFor();
     const qs = pset.filter === 'worst' ? pool2.slice().sort((a, b) => mastery(a) - mastery(b)).slice(0, pset.n) : pickW(pool2, pset.n, new Set(), wDefault);
     startSession(qs.map(q => ({lab:KIND[q.kind], q})), 'custom', {temas:[...pset.temas], kinds:[...pset.kinds], filter:pset.filter});
@@ -1104,7 +1164,7 @@ function renderSession(m){
   const it = sess.items[sess.i], idx = sess.i, N = sess.items.length, sc = sessScore();
   const dots = sess.items.map((x, i) => { const ks = keysOf(x, i), g = ks.filter(k => sess.sc[k] != null).length; const cls = g === ks.length ? 'g' : (ks.some(k => (sess.ans[k] || '').trim()) ? 'w' : ''); return `<button type="button" class="dotq ${cls}" data-jump="${i}" aria-current="${i === idx}" aria-label="Pregunta ${i + 1}">${i + 1}</button>`; }).join('');
   const q = it.q, hdr = q ? `<span class="tbadge2" data-tema="${q.tema}">Tema ${NUM(q.tema)}</span><span class="tag">${esc(KIND[q.kind])}</span>${q.imp ? '<span class="tag imp">Obligatoria o muy importante</span>' : ''}` : '';
-  const bar = `<div class="sessbar"><span class="eyebrow">${sess.mode === 'exam' ? 'Examen completo' : 'Práctica a medida'}</span><span class="clock mono${sess.paused ? ' paused' : ''}" id="clock">0:00</span><button type="button" class="btn" id="pauseBtn" aria-pressed="${!!sess.paused}">${sess.paused ? '▶ Reanudar' : '❚❚ Pausar'}</button><span class="sp"></span><span class="muted small">${sc.graded}/${sc.total} corregidas</span><button type="button" class="btn" id="finish">Terminar y ver resultados</button></div>`;
+  const bar = `<div class="sessbar"><span class="eyebrow">${esc(MODEL[sess.mode] || 'Práctica')}</span><span class="clock mono${sess.paused ? ' paused' : ''}" id="clock">0:00</span><button type="button" class="btn" id="pauseBtn" aria-pressed="${!!sess.paused}">${sess.paused ? '▶ Reanudar' : '❚❚ Pausar'}</button><span class="sp"></span><span class="muted small">${sc.graded}/${sc.total} corregidas</span><button type="button" class="btn" id="finish">Terminar y ver resultados</button></div>`;
   const wireBar = () => {
     const clk = $('#clock', m);
     const upd = () => { const el = sessEl(); if (sess.limit){ const left = sess.limit - el; clk.textContent = (left < 0 ? '−' : '') + clock(Math.abs(left)); clk.classList.toggle('over', left < 0); clk.title = 'Tiempo que queda de los 90 minutos'; } else { clk.textContent = clock(el); clk.title = 'Tiempo de la práctica'; } };
@@ -1115,6 +1175,26 @@ function renderSession(m){
   if (sess.paused){
     m.innerHTML = bar + `<div class="panel pausebox"><span class="eyebrow">En pausa</span><h3>El reloj está parado</h3><p class="muted">La pregunta queda oculta mientras dura la pausa. Lo que llevas escrito está guardado.</p><button type="button" class="btn pri big" id="resumeBtn">▶ Reanudar el ${sess.mode === 'exam' ? 'examen' : 'test'}</button></div>`;
     wireBar(); $('#resumeBtn', m).onclick = () => $('#pauseBtn', m).click();
+    return;
+  }
+  if (sess.mode === 'defs-test'){
+    const ans = sess.ans[`${idx}`], done = ans != null, okk = done && +ans === it.ok;
+    const dts = sess.items.map((x, i) => { const f = sess.sc[`${i}`]; return `<button type="button" class="dotq ${f == null ? '' : f === 1 ? 'g' : 'x'}" data-jump="${i}" aria-current="${i === idx}" aria-label="Definición ${i + 1}">${i + 1}</button>`; }).join('');
+    const right = sess.items.filter((x, i) => sess.sc[`${i}`] === 1).length, answered = Object.keys(sess.sc).length;
+    m.innerHTML = bar + `<div class="dots">${dts}</div>
+      <div class="exq">
+        <div class="eh"><span class="n">${idx + 1}</span><span class="qq">¿Cuál es la definición de…?</span>${hdr}</div>
+        <p class="mcterm">${esc(q.term)}</p>
+        <div class="mcopts" role="group" aria-label="Opciones">${it.opts.map((o, j) => `<button type="button" class="mco${done ? (j === it.ok ? ' right' : (j === +ans ? ' wrong' : ' dim')) : ''}" data-mc="${j}" ${done ? 'disabled' : ''}><span class="mcl">${'ABCD'[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+        ${done ? `<p class="mcfb ${okk ? 'ok' : 'bad'}">${okk ? '✓ Correcto' : `✗ No. La buena es la ${'ABCD'[it.ok]}.`}</p><p class="small muted">Sale de: ${esc(q.title)} · Tema ${NUM(q.tema)}</p>` : '<p class="small muted">Elige una opción (también con las teclas 1-4).</p>'}
+      </div>
+      <div class="navq"><button type="button" class="btn" id="prevQ" ${idx === 0 ? 'disabled' : ''}>← Anterior</button><span class="muted small">${right} de ${answered} acertadas</span><span class="sp"></span>${idx < N - 1 ? `<button type="button" class="btn pri" id="nextQ" ${done ? '' : 'disabled'}>Siguiente →</button>` : '<button type="button" class="btn pri" id="finish2">Terminar y ver resultados</button>'}</div>`;
+    wireBar();
+    m.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { sess.ans[`${idx}`] = +b.dataset.mc; sess.sc[`${idx}`] = +b.dataset.mc === it.ok ? 1 : 0; renderPract(m); });
+    m.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { sess.i = +b.dataset.jump; renderPract(m); });
+    const pv = $('#prevQ', m), nx = $('#nextQ', m);
+    if (pv) pv.onclick = () => { sess.i--; renderPract(m); };
+    if (nx) nx.onclick = () => { sess.i++; renderPract(m); };
     return;
   }
   m.innerHTML = bar + `
@@ -1182,7 +1262,7 @@ function renderResults(m){
     <div class="startbar"><span class="muted">Las preguntas con 0,75 o más pasan a «Lo sé»; las de 0,4 a 0,75, a «Repasar»; el resto, a «No lo sé».</span><span class="sp"></span>
       ${fails.length ? `<button type="button" class="btn" id="redoFails">Repetir las ${fails.length} falladas</button>` : ''}<button type="button" class="btn" data-go="stats">Ver estadísticas</button><button type="button" class="btn pri" id="newP">Nueva práctica</button></div></div>`;
   $('#newP', m).onclick = () => { sess = null; renderPract(m); };
-  const rf = $('#redoFails', m); if (rf) rf.onclick = () => startSession(fails.map(q => ({lab:KIND[q.kind], q})), 'custom', {repaso:true});
+  const rf = $('#redoFails', m); if (rf) rf.onclick = () => sess.mode === 'defs-test' ? startSession(buildDefTest(fails), 'defs-test', {repaso:true}) : startSession(fails.map(q => ({lab:KIND[q.kind], q})), sess.mode === 'defs-write' ? 'defs-write' : 'custom', {repaso:true});
 }
 
 /* ---------- estadísticas ---------- */
@@ -1252,7 +1332,7 @@ function renderStats(m){
       <div class="panel"><h3>Actividad</h3>${heatmap()}</div>
       <div class="panel"><h3>Puntos débiles</h3>${weak.length ? `<ul class="rlist">${weak.map(w => `<li><span class="rs ${w.v >= .75 ? 'ok' : w.v >= .4 ? 'part' : 'miss'}">${fmtPct(w.v)}</span><span class="rq">${esc(w.q.prompt)}</span><a href="#e-${esc(w.q.src)}" data-go="${w.q.tema}" data-anchor="e-${esc(w.q.src)}">Tema ${NUM(w.q.tema)} ↗</a></li>`).join('')}</ul><div style="margin-top:10px"><button type="button" class="btn" id="drillWeak">Practicar estas ${weak.length}</button></div>` : '<p class="muted small">Aquí saldrán las preguntas con peor resultado.</p>'}</div>
     </div>
-    <div class="panel"><h3>Historial</h3>${store.attempts.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Fecha</th><th>Modo</th><th>Preguntas</th><th>Resultado</th><th>Tiempo</th></tr></thead><tbody>${store.attempts.slice().reverse().map(a => { const res = a.res || [], p = res.length ? res.reduce((x, r) => x + r.f, 0) / res.length : 0; return `<tr><td class="mono">${new Date(a.ts).toLocaleString('es-ES', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'})}</td><td>${a.mode === 'exam' ? 'Examen completo' : 'Práctica a medida'}</td><td class="mono">${a.n}</td><td class="mono">${a.mode === 'exam' ? `${fmtPts(a.pts * 6 / (a.max || 6))} / 6` : fmtPct(p)}</td><td class="mono">${clock(a.dur)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted small">Todavía no hay sesiones.</p>'}</div>
+    <div class="panel"><h3>Historial</h3>${store.attempts.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Fecha</th><th>Modo</th><th>Preguntas</th><th>Resultado</th><th>Tiempo</th></tr></thead><tbody>${store.attempts.slice().reverse().map(a => { const res = a.res || [], p = res.length ? res.reduce((x, r) => x + r.f, 0) / res.length : 0; return `<tr><td class="mono">${new Date(a.ts).toLocaleString('es-ES', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'})}</td><td>${MODEL[a.mode] || 'Práctica'}</td><td class="mono">${a.n}</td><td class="mono">${a.mode === 'exam' ? `${fmtPts(a.pts * 6 / (a.max || 6))} / 6` : fmtPct(p)}</td><td class="mono">${clock(a.dur)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted small">Todavía no hay sesiones.</p>'}</div>
     <div class="startbar"><span class="muted small">La nota estimada es orientativa: media de tu acierto por tipo de pregunta, con el peso del examen real (vídeo, artículo, definiciones, 2 cortas y una larga).</span><span class="sp"></span><button type="button" class="btn" id="resetSt">Borrar mis estadísticas</button></div></div>`;
   const dw = $('#drillWeak', m); if (dw) dw.onclick = () => { go('pract'); startSession(weak.map(w => ({lab:KIND[w.q.kind], q:w.q})), 'custom', {repaso:true}); };
   let armed = false;
